@@ -5,6 +5,8 @@ import json
 import os
 import time
 import unicodedata
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 from client_demo.live_review import gemini
 
 CASES = [
@@ -88,9 +90,28 @@ def evaluate(case,extract):
             "unsupported_fields":invented,"literal_rejected_fields":rejected,
             "ec_rows_returned":len(rows),"ec_rows_correct":row_good,"ec_rows_expected":len(expected_rows)}
 
+def available_models():
+    req=Request("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",
+                headers={"x-goog-api-key":os.environ.get("GEMINI_API_KEY","")})
+    with urlopen(req,timeout=20) as res:
+        data=json.loads(res.read(400_000))
+    return [m["name"].removeprefix("models/") for m in data.get("models",[])
+            if "generateContent" in m.get("supportedGenerationMethods",[]) and m.get("name")]
+
 def run():
     try:
         print("INSTALEGO_BENCHMARK start cases=3 synthetic_only",flush=True)
+        if os.environ.get("INSTALEGO_BENCHMARK_DISCOVER") == "1":
+            try:
+                names=available_models()
+            except HTTPError as e:
+                print("INSTALEGO_BENCHMARK model_discovery HTTP "+str(e.code),flush=True)
+                print("INSTALEGO_BENCHMARK finished",flush=True)
+                return
+            print("INSTALEGO_BENCHMARK model_catalog "+json.dumps(names),flush=True)
+            # Discovery only. Availability is not evidence of free-tier eligibility.
+            print("INSTALEGO_BENCHMARK finished",flush=True)
+            return
         for n,case in enumerate(CASES):
             if n:time.sleep(4.3)
             start=time.monotonic()

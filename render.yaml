@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: instalego-client-demo
+    runtime: python
+    plan: free
+    buildCommand: python -m compileall -q client_demo backend/app/services/title_opinion.py
+    startCommand: python -m client_demo.server
+    healthCheckPath: /health
+    autoDeployTrigger: "off"

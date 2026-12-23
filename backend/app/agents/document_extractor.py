@@ -141,6 +141,23 @@ REQUIRED_FIELDS: dict[str, list[str]] = {
         "registration_number",
         "registration_date",
         "amount_in_words",
+        "property_extent",
+        "prior_registration_number",
+    ],
+    DocumentType.GIFT_DEED: [
+        "seller_name", "buyer_name", "property_address", "survey_number",
+        "registration_number", "registration_date", "property_extent",
+        "prior_registration_number",
+    ],
+    DocumentType.MORTGAGE_DEED: [
+        "mortgagor_name", "mortgagee_name", "property_address", "survey_number",
+        "registration_number", "registration_date", "property_extent",
+        "prior_registration_number",
+    ],
+    DocumentType.MORTGAGE_RELEASE: [
+        "mortgagor_name", "mortgagee_name", "property_address", "survey_number",
+        "registration_number", "registration_date", "property_extent",
+        "released_mortgage_number",
     ],
     DocumentType.ENCUMBRANCE_CERTIFICATE: [
         "owner_name",
@@ -303,6 +320,11 @@ FIELD_DESCRIPTIONS: dict[str, str] = {
         "figure - \"Rupees Five Lakh only\". The words alone, without the "
         "numerals beside them, and only where the document actually writes one"
     ),
+    "property_extent": "the total area of the scheduled parcel being dealt with, including its printed unit; not a boundary length",
+    "prior_registration_number": "the registration number of the previous title instrument explicitly cited, not this instrument's number",
+    "released_mortgage_number": "the explicitly identified mortgage instrument registration number being discharged; never infer it",
+    "mortgagor_name": "the property owner granting the mortgage, or the original borrower named in a release; name only",
+    "mortgagee_name": "the creditor receiving the charge, or the releasing creditor in a discharge; name only",
     "encumbrance_status": (
         "whether the certificate records any subsisting mortgage, lien or "
         "charge over the property. Answer NIL when it records none"
@@ -442,7 +464,12 @@ class DocumentExtractorAgent(BaseAgent):
         by_number = {page.page_number: page for page in parsed.pages}
         chosen = [by_number[n] for n in classification.pages_relevant if n in by_number]
 
-        if not chosen:
+        # Classification uses the cover, not the property schedule or registry page.
+        # For property instruments include all early pages until the existing cap.
+        if classification.document_type in {
+            DocumentType.SALE_DEED, DocumentType.GIFT_DEED, DocumentType.MORTGAGE_DEED,
+            DocumentType.MORTGAGE_RELEASE, DocumentType.ENCUMBRANCE_CERTIFICATE,
+        } or not chosen:
             chosen = list(parsed.pages)
 
         # A page with neither text nor a render contributes nothing but tokens.
@@ -458,3 +485,4 @@ class DocumentExtractorAgent(BaseAgent):
             label = page.label or f"Page {page.page_number}"
             parts.append(f"--- {label} (page {page.page_number}) ---\n{page.text}")
         return "\n\n".join(parts)
+

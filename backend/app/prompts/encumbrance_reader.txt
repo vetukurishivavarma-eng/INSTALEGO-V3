@@ -20,7 +20,9 @@ Return JSON only:
 "executant": "",
 "claimant": "",
 "document_number": "",
-"extent": ""
+"extent": "",
+"related_document_number": "",
+"page": 0
 }
 ]
 }
@@ -35,6 +37,8 @@ For each row:
   executant is the borrower.
 - date is the date of registration as printed. Do not reformat it.
 - Preserve document numbers and survey extents exactly.
+- related_document_number is an explicitly printed reference to a linked instrument, especially a mortgage discharged by the row; leave blank if absent.
+- page is the 1-based supplied document page where the row is printed; use 0 if unknown.
 
 Rules:
 
@@ -43,9 +47,7 @@ Rules:
 3. Never invent a row, a party or a date.
 4. Where a cell is blank on the certificate, return an empty string.
 5. Where a cell is present but illegible, write UNCERTAIN in that cell only.
-6. A certificate stating NIL, "no encumbrance" or "NAF" records no
-   transactions: return an empty transactions list and put the wording in
-   summary. This is a normal certificate, not a failure.
+6. A certificate with no transaction rows and an explicit NIL statement may return an empty list. If historical rows are printed but the current charge summary is NIL, return ALL historical rows and put the NIL wording in summary.
 7. Do not judge what the entries mean. Whether a mortgage is subsisting or was
    released is decided elsewhere; report what is written.
 8. Do not extract anything about the applicant.
@@ -54,3 +56,4 @@ Rules:
 Completeness matters more here than anywhere else: a chain of title read from
 this list is only as sound as the rows you returned, and a missing row looks
 exactly like a transfer that never happened.
+

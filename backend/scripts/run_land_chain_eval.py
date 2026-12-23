@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import sys
+from urllib.parse import urlparse
 from uuid import UUID
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -69,7 +70,9 @@ def evaluate(client, directory, truth):
                                       "ledger": ledger, "flags": doc.quality_flags,
                                       "flagged": not doc.is_readable or str(doc.quality_status) in
                                       {"REVIEW_REQUIRED", "UNABLE_TO_VERIFY", "POTENTIAL_ISSUE"}}
-    return response.json(), observed, runs
+    opinion = client.get(f"/api/cases/{case_id}/title-opinion")
+    opinion.raise_for_status()
+    return response.json(), observed, runs, opinion.json()
 
 
 def main():
@@ -83,6 +86,10 @@ def main():
     args = parser.parse_args()
     if args.live and not args.cases:
         parser.error("--live requires an explicit --cases list; begin with consistent")
+    if args.live:
+        endpoint = urlparse(os.environ.get("LLM_BASE_URL", ""))
+        if endpoint.scheme not in {"http", "https"} or endpoint.hostname not in {"localhost", "127.0.0.1", "::1"} or not os.environ.get("LLM_MODEL"):
+            parser.error("--live requires explicit local LLM_BASE_URL and LLM_MODEL; no remote provider calls permitted by this benchmark")
     selected = [s for s in scenarios() if not args.cases or s.key in args.cases]
     args.out.mkdir(parents=True, exist_ok=True)
     report = {"mode": "live" if args.live else "mock" if args.mock else "render-only",
@@ -102,9 +109,15 @@ def main():
                      "unsupported_checks": scenario.unsupported, "sha256": hashes}
             if client is not None:
                 try:
-                    analysis, observed, runs = evaluate(client, directory, truth)
+                    analysis, observed, runs, opinion = evaluate(client, directory, truth)
                     entry.update(score(truth, observed, analysis.get("discrepancies", []), scenario))
-                    entry.update(analysis=analysis, extracted=observed, extraction_runs=runs)
+                    expected = {"DOCUMENT_REVIEW" if code == "UNREADABLE_DOCUMENT" else code for code in scenario.expected}
+                    actual = {item["code"] for item in opinion["findings"]}
+                    entry.update(analysis=analysis, extracted=observed, extraction_runs=runs,
+                                 title_opinion=opinion, title_opinion_missing=sorted(expected-actual),
+                                 title_opinion_extra=sorted(actual-expected),
+                                 title_opinion_passed=not (expected-actual) and (bool(expected) or not actual)
+                                 and opinion["status"] == "ADVOCATE_REVIEW_REQUIRED")
                 except Exception as exc:
                     entry.update(passed=False, error=f"{type(exc).__name__}: {exc}")
             else:
@@ -148,6 +161,7 @@ def main():
             "counts": dict(totals),
             "case_passes": sum(item.get("passed") is True for item in report["cases"].values()),
             "case_errors": sum("error" in item for item in report["cases"].values()),
+            "title_opinion_passes": sum(item.get("title_opinion_passed") is True for item in report["cases"].values()),
             "field_accuracy": ratio(totals["correct"], totals["field_total"]),
             "ec_row_recall": ratio(totals["ec_correct"], totals["ec_expected"]),
             "finding_precision_supported_only": ratio(tp, tp + fp),
@@ -156,7 +170,7 @@ def main():
         }
         write_json(report_path, report)
     print(f"Results: {report_path}")
-    return int(any(case.get("passed") is False for case in report["cases"].values()))
+    return int(any(case.get("passed") is False or case.get("title_opinion_passed") is False for case in report["cases"].values()))
 
 
 if __name__ == "__main__":

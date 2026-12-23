@@ -86,3 +86,44 @@ authentication, possession, litigation clearance or a final advocate opinion.
 Run the existing extraction sweep separately for broader document conditions;
 this suite focuses on multi-document title evidence. Generated scans and
 reports are not checked into Git.
+
+## Phase 2: draft legal opinion and free-only benchmark
+
+After analysis finishes, GET /api/cases/{case_id}/title-opinion returns a
+separate evidence-backed review draft (JSON including readable draft_text).
+It uses stored extractions, not a second generative model. It recognises sale,
+gift, mortgage and mortgage-discharge documents, compares extent in square
+yards/feet, cross-checks explicit registration numbers against EC rows, and
+requires a matched release instrument before treating a mortgage discharge as
+supported. Missing instruments are not automatically defective title. Every
+result remains ADVOCATE_REVIEW_REQUIRED; no AI may issue a final legal opinion.
+The existing bank analysis is retained. The runner reports title_opinion_passed
+independently of the legacy bank score, which still describes the original
+bank-check capability gaps. Extra title findings are listed for review; a case
+with an expected finding can pass detection even if extra findings remain.
+
+### Local open-weight model only
+
+Recommended candidate: Qwen3-VL-8B-Instruct on suitable hardware; use a
+quantized Qwen3-VL-4B candidate on memory-constrained hardware. Neither has been
+benchmarked for Telugu property documents here. Install and serve a compatible
+vision model locally (e.g. Ollama, vLLM) and configure the matching model ID in
+the environment. Check actual runtime and memory before deploying. Example
+for an Ollama installation with a supported vision tag (confirm the exact tag):
+
+    LLM_BASE_URL=http://127.0.0.1:11434/v1 LLM_MODEL=qwen3-vl:4b python scripts/run_land_chain_eval.py --live --cases consistent --out var/land-local
+
+For Windows PowerShell set the same variables with $env:LLM_BASE_URL and
+$env:LLM_MODEL before running. The benchmark rejects non-loopback live endpoints
+and requires explicit model configuration; this protects against accidental
+remote paid API calls but cannot verify what a locally running proxy does.
+No API key or paid model is needed for a genuinely local endpoint. GPU/CPU,
+electricity and any cloud hosting costs are separate. Tesseract English+Telugu
+language packs are recommended for local OCR; the existing OCR configuration
+still needs verification before claiming Telugu OCR end-to-end.
+
+    python -m unittest discover -s tests/unit -p test_title_opinion.py -v
+
+This unit suite injects structured synthetic observations, not OCR results.
+It tests the rule layer only. Real extraction accuracy, page citations,
+integration and latency require a local model run.

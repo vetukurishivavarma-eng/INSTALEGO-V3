@@ -15,6 +15,13 @@ SALARY_SLIP
 ITR
 EMPLOYMENT_PROOF
 PROPERTY_DOCUMENT
+SALE_DEED
+GIFT_DEED
+MORTGAGE_DEED
+MORTGAGE_RELEASE
+ENCUMBRANCE_CERTIFICATE
+KHATA_CERTIFICATE
+PROPERTY_TAX_RECEIPT
 LOAN_APPLICATION
 AGREEMENT
 LEGAL_DOCUMENT
@@ -47,7 +54,11 @@ them apart by what the document is a record OF:
 
 SALE_DEED - records one transfer of the property from a named seller to a named
 buyer, for a stated consideration, registered with the sub-registrar. If the
-document conveys the property from one party to another, it is a SALE_DEED.
+document transfers ownership for consideration, it is a SALE_DEED.
+
+GIFT_DEED - transfers ownership by gift rather than sale.
+MORTGAGE_DEED - records a security interest or charge; not a conveyance of full ownership.
+MORTGAGE_RELEASE - specifically discharges a mortgage or charge; not a generic release or partition deed.
 
 ENCUMBRANCE_CERTIFICATE - a certificate issued by the registrar listing the
 registered transactions affecting the property over a stated period, or
@@ -62,7 +73,7 @@ changes hands.
 PROPERTY_TAX_RECEIPT - an acknowledgement that property tax was paid for an
 assessment year. It shows an amount paid and a receipt number.
 
-PROPERTY_DOCUMENT - any other land or property paper that is none of the four
+PROPERTY_DOCUMENT - any other land or property paper that is none of the specialised types
 above.
 
 Return JSON only:
@@ -84,3 +95,4 @@ Rules:
 - Do not extract applicant values here.
 - Do not make legal conclusions.
 - Confidence must reflect actual visual/textual evidence.
+

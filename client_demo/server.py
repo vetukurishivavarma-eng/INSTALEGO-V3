@@ -167,4 +167,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.response(b'{"error":"Invalid evidence or source page"}',"application/json",400)
 
 if __name__ == "__main__":
+    if os.environ.get("INSTALEGO_BENCHMARK") == "1":
+        from threading import Thread
+        from client_demo.live_benchmark import run
+        Thread(target=run, daemon=True, name="synthetic-benchmark").start()
     ThreadingHTTPServer(("0.0.0.0",int(os.environ.get("PORT","8000"))),Handler).serve_forever()

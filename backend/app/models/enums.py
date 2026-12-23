@@ -47,6 +47,9 @@ class DocumentType(StrEnum):
     # ownership-history rules need to know which is which: only a deed records
     # a transfer, and only an encumbrance certificate records a charge.
     SALE_DEED = "SALE_DEED"
+    GIFT_DEED = "GIFT_DEED"
+    MORTGAGE_DEED = "MORTGAGE_DEED"
+    MORTGAGE_RELEASE = "MORTGAGE_RELEASE"
     ENCUMBRANCE_CERTIFICATE = "ENCUMBRANCE_CERTIFICATE"
     KHATA_CERTIFICATE = "KHATA_CERTIFICATE"
     PROPERTY_TAX_RECEIPT = "PROPERTY_TAX_RECEIPT"
@@ -182,3 +185,4 @@ class AuditAction(StrEnum):
     REPORT_GENERATED = "REPORT_GENERATED"
     REPORT_DOWNLOADED = "REPORT_DOWNLOADED"
     FLAG_REVIEWED = "FLAG_REVIEWED"
+

@@ -45,11 +45,8 @@ class EncumbranceReaderAgent(BaseAgent):
             "\n\n".join(f"[page {p.page_number}]\n{p.text}" for p in pages if p.text),
             MAX_CHARS,
         )
-        images = [
-            ImageContent(data=p.image_bytes, media_type=p.image_media_type)
-            for p in pages
-            if p.image_bytes
-        ][:MAX_IMAGES]
+        image_pages = [p for p in pages if p.image_bytes][:MAX_IMAGES]
+        images = [ImageContent(data=p.image_bytes, media_type=p.image_media_type) for p in image_pages]
 
         if not text and not images:
             return AgentRun(
@@ -65,8 +62,10 @@ class EncumbranceReaderAgent(BaseAgent):
             "Read this encumbrance certificate. Return every transaction row in "
             "the table, in the order printed, and the period the certificate "
             "covers. A certificate that records no transactions is not an error: "
-            "return an empty list and say so in summary."
+            "return an empty list and say so in summary. "
+            "Image page numbers in order: " + ", ".join(str(p.page_number) for p in image_pages)
         )
         return self._run(
             EncumbranceLedger, prompt=prompt, text=text or None, images=images or None
         )
+

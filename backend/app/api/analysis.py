@@ -161,3 +161,22 @@ def get_audit_trail(case: CaseDep, db: DbSession) -> list[dict[str, Any]]:
         }
         for entry in audit_service.trail(db, case.id)
     ]
+
+
+
+@router.get("/{case_id}/title-opinion")
+def get_title_opinion(case: CaseDep, db: DbSession) -> dict[str, Any]:
+    """Evidence-backed draft; no extra model calls and never a final legal opinion."""
+    if case.status not in {CaseStatus.COMPLETED, CaseStatus.REVIEW_REQUIRED}:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail="finish document analysis before generating a title opinion")
+
+    from app.services.title_opinion import build_title_opinion
+    from app.workflows.analysis_workflow import _document_views, _observations, _ledgers
+
+    return build_title_opinion(
+        _document_views(db, list(case.documents)),
+        _observations(db, case.id),
+        _ledgers(db, case.id),
+        claimant=case.applicant_name_hint or "",
+    )

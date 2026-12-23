@@ -60,6 +60,8 @@ class RegisteredTransaction(BaseModel):
     claimant: str = ""
     document_number: str = ""
     extent: str = ""
+    related_document_number: str = ""  # explicitly printed reference, never inferred
+    page: int = Field(default=0, ge=0)  # zero means no page citation was supplied
 
     @property
     def is_transfer(self) -> bool:
@@ -195,3 +197,4 @@ class ExtractionResult(BaseModel):
 
     def present_fields(self) -> list[ExtractedField]:
         return [f for f in self.fields if f.is_present]
+

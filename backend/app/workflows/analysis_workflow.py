@@ -405,9 +405,17 @@ def _ledgers(db: Session, case_id: UUID) -> list[LedgerView]:
         .join(Document, Document.id == Extraction.document_id)
         .where(
             Extraction.case_id == case_id,
-            Extraction.agent == "EncumbranceReaderAgent",
+            Extraction.agent.in_(["EncumbranceReaderAgent", "DocumentExtractorAgent"]),
+            Document.document_type == "ENCUMBRANCE_CERTIFICATE",
+            Document.status == "EXTRACTED",
         )
+        .order_by(Extraction.created_at.desc(), Extraction.id.desc())
     ).all()
+    latest_fields = {}
+    latest_ledgers = {}
+    for extraction, document in rows:
+        target = latest_fields if extraction.agent == "DocumentExtractorAgent" else latest_ledgers
+        target.setdefault(document.id, extraction)
 
     return [
         LedgerView(
@@ -419,6 +427,10 @@ def _ledgers(db: Session, case_id: UUID) -> list[LedgerView]:
             transactions=list((extraction.payload or {}).get("transactions") or []),
         )
         for extraction, document in rows
+        if extraction.agent == "EncumbranceReaderAgent"
+        and latest_ledgers.get(document.id) is extraction
+        and document.id in latest_fields
+        and extraction.created_at >= latest_fields[document.id].created_at
     ]
 
 
@@ -772,3 +784,4 @@ def _is_uuid(value: str) -> bool:
     except (ValueError, AttributeError, TypeError):
         return False
     return True
+

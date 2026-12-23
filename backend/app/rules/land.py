@@ -34,6 +34,9 @@ from app.utils.dates import parse_date
 # Every type that says something about the land, as opposed to the applicant.
 LAND_DOCUMENT_TYPES: tuple[str, ...] = (
     DocumentType.SALE_DEED,
+    DocumentType.GIFT_DEED,
+    DocumentType.MORTGAGE_DEED,
+    DocumentType.MORTGAGE_RELEASE,
     DocumentType.ENCUMBRANCE_CERTIFICATE,
     DocumentType.KHATA_CERTIFICATE,
     DocumentType.PROPERTY_TAX_RECEIPT,
@@ -84,12 +87,12 @@ class Transfer:
 def _transfers(context: RuleContext) -> list[Transfer]:
     """Every deed, ordered by the date it was registered.
 
-    Only SALE_DEED is considered. A khata extract or a tax receipt names an
+    Only sale and gift deeds are considered. A khata extract or a tax receipt names an
     owner but records no transfer, and letting one contribute a link would
     invent a conveyance that never happened.
     """
     transfers: list[Transfer] = []
-    for document in context.documents_of_type(DocumentType.SALE_DEED):
+    for document in context.documents_of_type(DocumentType.SALE_DEED) + context.documents_of_type(DocumentType.GIFT_DEED):
         registered = context.observation_for_document(document.document_id, "registration_date")
         parsed = parse_date(registered.value) if registered and registered.value else None
         transfers.append(
@@ -822,3 +825,4 @@ def deeds_agree_with_ledger(context: RuleContext) -> Iterable[RuleOutcome]:
                 f"all {len(deeds)} supplied deed(s) appear in the encumbrance record"
             ),
         )
+

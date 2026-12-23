@@ -127,3 +127,29 @@ still needs verification before claiming Telugu OCR end-to-end.
 This unit suite injects structured synthetic observations, not OCR results.
 It tests the rule layer only. Real extraction accuracy, page citations,
 integration and latency require a local model run.
+
+## Zero-model OCR baseline
+
+Before downloading a model or starting an inference server, measure how much
+of the evidence is recoverable by OCR on its correct page:
+
+    python scripts/run_land_ocr_baseline.py --language eng --conditions clean bad_photocopy phone_photo
+
+Once both Tesseract language packs are available, repeat the same benchmark:
+
+    python scripts/run_land_ocr_baseline.py --language eng+tel --conditions clean bad_photocopy phone_photo --out var/land-ocr-bilingual
+
+The consistent fixture has 20 scanned pages, 81 English literal checks
+(including row values) and 12 Telugu name checks. This metric measures literal
+presence on a known correct page, not automatic field assignment, transaction
+row association, confidence, or legal opinion accuracy. Repeated values on
+one page can satisfy multiple checks. It is a baseline, not a replacement for
+the end-to-end title-chain benchmark. The benchmark renderer and scoring
+truth remain separate from the OCR process; no data leaves the local machine.
+
+The model comparison must use the same conditions and report exact critical
+fields, omissions, conflicting guesses, page citations, EC row matching, title
+findings, wall time, and peak memory on the actual model host. Begin with the
+consistent case before comparing additional cases. Do not select a winner
+using OCR-only scores. Avoid routing sensitive production documents to any
+free third-party provider without suitable privacy review and authorization.

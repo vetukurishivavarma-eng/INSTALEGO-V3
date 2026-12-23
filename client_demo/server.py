@@ -13,6 +13,7 @@ from types import SimpleNamespace as NS
 from urllib.parse import parse_qs, urlsplit
 
 from backend.app.services.title_opinion import build_title_opinion
+from client_demo.live_review import review, gemini, MAX_BODY, ai_configured
 
 HERE = Path(__file__).resolve().parent
 DATA = json.loads((HERE / "cases.json").read_text(encoding="utf-8"))
@@ -99,8 +100,8 @@ def page(key, report):
     docs = "".join(f"<li><span>{esc(d['name'])}</span><span>{esc(d['type'].replace('_',' ').title())}</span></li>" for d in report["documents"])
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>InstaLego | Client demonstration</title><link rel="stylesheet" href="/style.css"></head><body>
-<header><div class="brand"><span class="logo">IL</span><span>InstaLego <small>Property title review</small></span></div><span class="demo-label">SYNTHETIC DEMO</span></header>
-<main><section class="intro"><div><p class="eyebrow">TITLE REVIEW WORKSPACE</p><h1>Understand the complete<br>chain of ownership.</h1><p class="muted">Review linked instruments, compare registry records and prepare an evidence-backed draft for legal review.</p></div><div class="notice"><strong>Demonstration mode</strong><p>All documents and parties are fictional. The rules run live on prepared observations; OCR and AI extraction are not active. Do not use for real property decisions.</p></div></section>
+<header><div class="brand"><span class="logo">IL</span><span>InstaLego <small>Property title review</small></span></div><div class="actions"><span class="demo-label">SYNTHETIC DEMO</span><a class="download" href="/upload">Upload documents</a></div></header>
+<main><section class="intro"><div><p class="eyebrow">TITLE REVIEW WORKSPACE</p><h1>Understand the complete<br>chain of ownership.</h1><p class="muted">Review linked instruments, compare registry records and prepare an evidence-backed draft for legal review.</p></div><div class="notice"><strong>Demonstration mode</strong><p>All documents and parties are fictional. The rules run live on prepared observations; To read your own documents, open Upload documents. Do not use for real property decisions.</p></div></section>
 <section class="case-select"><form action="/" method="get"><label for="case">Example scenario</label><div class="form-row"><select name="case" id="case">{options}</select><button type="submit">Run title review</button></div></form><p>{esc(description)}</p></section>
 <div class="case-header"><div><p class="eyebrow">SELECTED CASE</p><h2>{esc(title)}</h2><p class="muted">Claimant: {esc(report['claimant'])} · Review as of {esc(report['as_of'])}</p></div><a class="download" href="/draft?case={esc(key)}">Download draft <span aria-hidden="true">↓</span></a></div>
 <section class="stats"><div><p>Supplied documents</p><strong>{len(report['documents'])}</strong></div><div><p>Registered transactions</p><strong>{len(report['registered_timeline'])}</strong></div><div><p>Findings</p><strong>{len(findings)}</strong></div><div><p>Review status</p><strong class="status">Advocate review required</strong></div></section>
@@ -110,12 +111,16 @@ def page(key, report):
 </main><footer>InstaLego · Fictional demonstration · Not a legal opinion or clear-title certificate</footer></body></html>"""
 
 class Handler(BaseHTTPRequestHandler):
-    def response(self, body, content_type, status=200, attachment=None):
+    def response(self, body, content_type, status=200, attachment=None, upload=False):
         self.send_response(status)
         self.send_header("Content-Type",content_type)
         self.send_header("Content-Length",str(len(body)))
         self.send_header("X-Content-Type-Options","nosniff")
-        self.send_header("Content-Security-Policy","default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+        policy="default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+        if upload:
+            policy += "; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; connect-src 'self' https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; worker-src 'self' blob: https://cdn.jsdelivr.net; img-src 'self' blob: data:; font-src 'self'; object-src 'none'"
+        self.send_header("Content-Security-Policy",policy)
+        self.send_header("Referrer-Policy","no-referrer")
         self.send_header("Cache-Control","no-store")
         if attachment:
             self.send_header("Content-Disposition",f'attachment; filename="{attachment}"')
@@ -125,6 +130,12 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         if url.path == "/health":
             return self.response(b'{"status":"ok","mode":"synthetic_demo"}',"application/json")
+        if url.path == "/upload":
+            return self.response((HERE/"upload.html").read_bytes(),"text/html; charset=utf-8",upload=True)
+        if url.path == "/upload.js":
+            return self.response((HERE/"upload.js").read_bytes(),"text/javascript; charset=utf-8")
+        if url.path == "/api/extraction-config":
+            return self.response(json.dumps({"cloud_ai_configured":ai_configured()}).encode(),"application/json")
         if url.path == "/style.css":
             return self.response((HERE/"style.css").read_bytes(),"text/css; charset=utf-8")
         if url.path not in ("/","/draft","/api/opinion"):
@@ -140,7 +151,20 @@ class Handler(BaseHTTPRequestHandler):
             return self.response(json.dumps({"demo":True,"report":report},ensure_ascii=False).encode(),"application/json; charset=utf-8")
         return self.response(page(key,report).encode(),"text/html; charset=utf-8")
     def do_POST(self):
-        return self.response(b"Uploads are disabled in this demonstration.","text/plain",405)
+        path=urlsplit(self.path).path
+        if path not in ("/api/verified-opinion","/api/cloud-extraction"):
+            return self.response(b"Not supported","text/plain",405)
+        if self.headers.get_content_type() != "application/json":
+            return self.response(b"JSON required","text/plain",415)
+        try:
+            n=int(self.headers.get("Content-Length","0"))
+            if not 0<n<=MAX_BODY:
+                return self.response(b"Invalid request size","text/plain",413)
+            payload=json.loads(self.rfile.read(n))
+            status,result=(200,review(payload)) if path=="/api/verified-opinion" else gemini(payload)
+            return self.response(json.dumps(result,ensure_ascii=False).encode(),"application/json; charset=utf-8",status)
+        except (ValueError,TypeError,KeyError,AttributeError):
+            return self.response(b'{"error":"Invalid evidence or source page"}',"application/json",400)
 
 if __name__ == "__main__":
     ThreadingHTTPServer(("0.0.0.0",int(os.environ.get("PORT","8000"))),Handler).serve_forever()
